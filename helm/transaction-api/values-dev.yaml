@@ -1,0 +1,35 @@
+# =====================================================================================
+# Transaction API - DEV environment overrides (namespace banking-dev)
+# Helm merges maps key-by-key, but `config` is repeated in full here so the DEV
+# configuration can be read in one place.
+# =====================================================================================
+environment: dev
+replicaCount: 1
+
+config:
+  SERVER_PORT: "8083"
+  BANKING_ENVIRONMENT: "DEV"
+  BANKING_DATA_ENABLED: "true"
+  # Reduce for small classroom nodes (keep the three services identical)
+  BANKING_DATA_CUSTOMERS: "1000"
+  BANKING_DATA_ACCOUNTS: "2500"
+  BANKING_DATA_TRANSACTIONS: "10000"
+  BANKING_DATA_SEED: "20240601"
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp"
+  ACCOUNT_API_BASE_URL: "http://account-api:8082"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 640Mi
+
+# Optional features stay off in the shared classroom cluster; enable per lab.
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: false
+networkPolicy:
+  enabled: false

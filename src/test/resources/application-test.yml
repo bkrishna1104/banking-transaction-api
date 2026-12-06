@@ -1,0 +1,10 @@
+# Small, fast dataset for automated tests.
+banking:
+  data:
+    customers: 50
+    accounts: 120
+    transactions: 400
+    seed: 20240601
+logging:
+  level:
+    org.hibernate: WARN

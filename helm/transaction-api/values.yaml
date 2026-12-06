@@ -1,0 +1,142 @@
+# =====================================================================================
+# Transaction API - default Helm values (environment-neutral).
+# Environment-specific overrides live in values-dev.yaml. The pipeline always sets
+# image.repository, image.tag, build.number and build.gitCommit with --set.
+# Every key is explained in documentation/15-HELM-CODE-EXPLAINED.md
+# =====================================================================================
+component: backend
+environment: dev
+
+nameOverride: ""
+fullnameOverride: ""     # resource/Service name defaults to the chart name: "transaction-api" (used in DNS!)
+
+replicaCount: 1
+revisionHistoryLimit: 5
+progressDeadlineSeconds: 300
+terminationGracePeriodSeconds: 30
+
+image:
+  repository: ""         # <account>.dkr.ecr.<region>.amazonaws.com/banking/transaction-api (set by pipeline)
+  tag: ""                # immutable tag, e.g. 1.0.0-42-a1b2c3d (set by pipeline)
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []     # not needed on EKS: worker nodes pull from ECR with their node IAM role
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}        # e.g. eks.amazonaws.com/role-arn for IRSA if the app ever calls AWS APIs
+  automountToken: false   # the app never talks to the Kubernetes API
+
+podLabels: {}
+podAnnotations: {}
+
+containerPort: 8083
+service:
+  port: 8083
+
+rollingUpdate:
+  maxSurge: 1
+  maxUnavailable: 0       # never drop below the desired replica count during an upgrade
+
+# Non-secret configuration rendered into the ConfigMap and injected with envFrom.
+# Values are passed through `tpl`, so they may reference {{ .Release.Namespace }} etc.
+config:
+  SERVER_PORT: "8083"
+  BANKING_ENVIRONMENT: "DEV"
+  BANKING_DATA_ENABLED: "true"
+  # Must be identical for all three backend services (shared ID formulas)
+  BANKING_DATA_CUSTOMERS: "1000"
+  BANKING_DATA_ACCOUNTS: "2500"
+  BANKING_DATA_TRANSACTIONS: "10000"
+  BANKING_DATA_SEED: "20240601"
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp"
+  # Kubernetes service DNS: short name resolves inside the same namespace
+  ACCOUNT_API_BASE_URL: "http://account-api:8082"
+
+# Build identity, set by the GitHub Actions workflow: --set-string build.number=... --set-string build.gitCommit=...
+build:
+  number: ""
+  gitCommit: ""
+  numberEnvVar: BANKING_BUILD_NUMBER
+  gitCommitEnvVar: BANKING_GIT_COMMIT
+
+# Probes - Spring Boot Actuator health groups (management.endpoint.health.probes.enabled=true)
+startupProbe:               # gives the JVM + data seeding up to 5 minutes before liveness starts
+  enabled: true
+  path: /actuator/health/liveness
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 60
+readinessProbe:             # Pod receives traffic only once data is seeded and the app is ready
+  path: /actuator/health/readiness
+  initialDelaySeconds: 0
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+livenessProbe:              # restarts a hung JVM
+  path: /actuator/health/liveness
+  initialDelaySeconds: 0
+  periodSeconds: 15
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  privileged: false
+  capabilities:
+    drop: ["ALL"]
+
+# readOnlyRootFilesystem=true => every writable path is an emptyDir
+writableDirs:
+  - name: tmp
+    mountPath: /tmp
+    sizeLimit: 256Mi
+
+# ---- Optional resources (disabled by default: classroom clusters vary) -----------------
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+networkPolicy:
+  enabled: false
+  # Pods (by app.kubernetes.io/name, same namespace) allowed to call this service
+  allowedClients:
+    - frontend
+  extraIngressFrom: []
+
+tests:
+  enabled: true
+  image: curlimages/curl:8.14.1      # mirror into ECR if worker nodes have no internet egress
+  path: /actuator/health/readiness
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

@@ -1,0 +1,18 @@
+# Keep the Docker build context small and free of secrets/local artefacts
+.git
+.github
+.gitignore
+.idea
+.vscode
+*.iml
+target
+.m2
+reports
+helm
+scripts
+*.md
+docs
+.env
+.env.*
+**/*.pem
+**/*.key
